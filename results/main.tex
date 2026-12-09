@@ -1,0 +1,197 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{siunitx}
+\usepackage{hyperref}
+
+\sisetup{
+  round-mode=places,
+  round-precision=2,
+  detect-weight=true,
+  detect-inline-weight=math
+}
+
+\begin{document}
+
+\title{Classical Machine Learning vs. Quantum Kernel Classifiers for Network Intrusion Detection: Expressivity, False-Alarm Pareto Trade-Offs, and NISQ Noise Resilience}
+
+\author{\IEEEauthorblockN{Aryan Sanjay Patil}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{Atharva College of Engineering (University of Mumbai)}\\
+Mumbai, Maharashtra, India \\
+aryanspatilin@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Quantum Support Vector Classifiers (QSVCs) project classical network telemetry into exponentially large Hilbert spaces via parameterized quantum feature maps, offering a theoretical path toward separating complex intrusion boundaries. However, empirical comparisons against tuned classical baselines under realistic dimensionality reduction and Noisy Intermediate-Scale Quantum (NISQ) hardware constraints remain mixed. In this paper, we systematically benchmark unentangled ($Z$-feature map) and entangled ($ZZ$-feature map) QSVCs against Radial Basis Function Support Vector Machines (SVM-RBF), Random Forest, and XGBoost on the NSL-KDD intrusion detection benchmark across $d \in \{4, 8\}$ qubits using both linear Principal Component Analysis (PCA) and non-linear Mutual Information (MI) feature compression. Across 20 ideal statevector and classical experiments, MI-compressed classical ensembles dominate overall classification performance, with 8-feature Random Forest reaching $84.50\%$ accuracy and an $82.39\%$ F1-score, whereas scaling an entangled $ZZ$-feature map to 8 qubits under PCA causes severe kernel concentration, collapsing accuracy to $53.00\%$ and F1-score to $16.81\%$. Conversely, Pareto-front analysis reveals a distinct operational niche for QSVCs in ultra-low false-alarm regimes ($\text{FPR} \le 1.0\%$), achieving $0.50\%$--$1.00\%$ false positive rates with $98.11\%$--$98.92\%$ precision. Finally, density-matrix simulations with 512 measurement shots demonstrate that although NISQ device noise induces $17.60\%$--$18.49\%$ relative Frobenius drift in the Gram matrix, QSVC decision boundaries exhibit $0.00$ percentage-point degradation in accuracy and F1-score, albeit at a $441\times$--$719\times$ simulation runtime penalty.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Quantum Support Vector Classifier, Network Intrusion Detection, NSL-KDD, Quantum Feature Maps, Kernel Concentration, NISQ Noise Resilience.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Modern network intrusion detection systems (NIDS) must inspect high-dimensional traffic flows in real time while balancing two competing operational objectives: maximizing attack recall and suppressing false positive rates (FPR) that induce alert fatigue in Security Operations Centers (SOCs) \cite{sommer2010outside}. Classical ensemble methods such as Random Forest and gradient-boosted decision trees (XGBoost) remain the industrial standard for tabular flow classification, whereas kernel methods rely on inner products in reproducing kernel Hilbert spaces (RKHS) to resolve non-linear attack signatures \cite{tavallaee2009detailed}.
+
+Quantum Machine Learning (QML) extends kernel methods by encoding $d$-dimensional classical feature vectors $\mathbf{x} \in \mathbb{R}^d$ into $d$-qubit quantum states $|\Phi(\mathbf{x})\rangle = U_{\Phi}(\mathbf{x})|0\rangle^{\otimes d}$ and evaluating the quantum kernel $K(\mathbf{x}_i, \mathbf{x}_j) = |\langle \Phi(\mathbf{x}_i) | \Phi(\mathbf{x}_j) \rangle|^2$ directly on quantum hardware \cite{havlivcek2019supervised, schuld2019quantum}. Because NISQ processors restrict circuit width and depth, raw network datasets such as NSL-KDD (41 features prior to categorical encoding) must first undergo aggressive dimensionality compression down to $d \in \{4, 8\}$ qubits. This compression bottleneck raises three practical questions for quantum-assisted firewall deployment:
+\begin{enumerate}
+    \item Does quantum Hilbert-space embedding outperform strong classical tabular models when both are restricted to identical $4$- and $8$-dimensional compressed feature spaces?
+    \item How does the choice between linear variance preservation (PCA) and non-linear target-aware selection (Mutual Information) interact with qubit count and two-qubit entanglement ($Z$-map vs. $ZZ$-map)?
+    \item To what extent do finite shot noise and NISQ hardware noise distort the empirical Gram matrix and degrade downstream intrusion classification?
+\end{enumerate}
+
+To answer these questions without optimistic bias, we evaluate five classifiers—SVM (RBF), Random Forest, XGBoost, QSVC ($Z$-Feature Map), and QSVC ($ZZ$-Feature Map)—on identical compressed NSL-KDD splits, followed by a controlled density-matrix noise stress test.
+
+\section{Methodology and Experimental Setup}
+
+\subsection{Dataset Preprocessing and Dimensionality Compression}
+We evaluate all models on the NSL-KDD benchmark \cite{tavallaee2009detailed}, framed as binary classification distinguishing malicious traffic ($y = 1$) from benign traffic ($y = 0$). To ensure balanced class representation across ideal and noisy quantum kernel evaluations, we construct a stratified training set of $N_{\text{train}} = 1{,}000$ records and a balanced evaluation set of $N_{\text{test}} = 400$ records ($200$ attack, $200$ benign).
+
+Because current quantum kernel evaluation scales quadratically with sample count ($\mathcal{O}(N^2)$ circuit evaluations for Gram matrix construction), raw features are standardized and compressed to $d \in \{4, 8\}$ dimensions using two distinct paradigms:
+\begin{itemize}
+    \item \textbf{Principal Component Analysis (PCA):} Unsupervised linear projection retaining the top $d$ orthogonal directions of maximum feature variance.
+    \item \textbf{Mutual Information (MI):} Supervised non-linear feature selection retaining the top $d$ features with highest mutual information $I(X_k; Y)$ with respect to the intrusion label.
+\end{itemize}
+Compressed features are rescaled to $[0, \pi]$ (or $[0, 2\pi]$ phase angles) prior to quantum gate parameterization so that classical inputs map cleanly onto Bloch-sphere rotations.
+
+\subsection{Classical Baselines and Quantum Kernel Architectures}
+All classical and quantum models receive the exact same $4$-D and $8$-D feature matrices:
+\begin{itemize}
+    \item \textbf{Classical Baselines:} (i) Support Vector Machine with an RBF kernel (\texttt{Classical\_SVM\_RBF}), (ii) \texttt{Random\_Forest}, and (iii) \texttt{XGBoost}, executed on a classical CPU.
+    \item \textbf{Unentangled QSVC ($Z$-Feature Map):} Prepares product states using Hadamard layers followed by single-qubit phase rotations $P(2x_i)$, omitting two-qubit entangling gates.
+    \item \textbf{Entangled QSVC ($ZZ$-Feature Map):} Incorporates two-qubit entangling interactions $\exp\!\big(i(\pi - x_i)(\pi - x_j) Z_i \otimes Z_j\big)$ across qubit pairs, enabling non-trivial multi-feature correlations in Hilbert space \cite{havlivcek2019supervised}.
+\end{itemize}
+For both quantum feature maps, the pairwise fidelity kernel matrix $K_{ij} = |\langle \Phi(\mathbf{x}_i)|\Phi(\mathbf{x}_j)\rangle|^2$ is passed to a classical support vector solver.
+
+\subsection{Evaluation Metrics and NISQ Noise Stress Test}
+Classification performance is measured via Accuracy, Precision, Recall, F1-score, False Positive Rate ($\text{FPR} = \text{FP}/(\text{FP}+\text{TN})$), and wall-clock runtime (in seconds).
+
+To isolate hardware noise effects from sample variance, we conduct a dedicated 4-qubit stress test on a balanced $60$-sample evaluation subset ($30$ attack, $30$ benign) comparing the exact statevector simulator against a noisy Qiskit Aer density-matrix backend sampled with $S = 512$ shots per circuit. Kernel distortion between the ideal Gram matrix $K_{\text{ideal}}$ and noisy Gram matrix $K_{\text{noisy}}$ is quantified using the Frobenius norm difference $\Delta_F = \|K_{\text{noisy}} - K_{\text{ideal}}\|_F$, relative Frobenius drift $\Delta_F / \|K_{\text{ideal}}\|_F \times 100\%$, and Mean Absolute Error (MAE) across matrix entries.
+
+\section{Results and Discussion}
+
+\subsection{Ideal Benchmark: Classical Ensembles vs. QSVC}
+Table~\ref{tab:ideal_benchmark} reports the full 20-run ideal benchmark across qubit counts, compression methods, and classifiers, while Fig.~\ref{fig1:f1} illustrates the resulting F1-score distributions.
+
+\begin{table*}[t]
+\centering
+\caption{Ideal Benchmark Performance Across Feature Compression Methods, Qubit Counts, and Classifiers ($N_{\text{train}}=1{,}000$, $N_{\text{test}}=400$).}
+\label{tab:ideal_benchmark}
+\begin{tabular}{@{}lll S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=2.2] S[table-format=1.2] S[table-format=2.3]@{}}
+\toprule
+\textbf{Dim. ($d$)} & \textbf{Compression} & \textbf{Model} & \textbf{Acc. (\%)} & \textbf{Prec. (\%)} & \textbf{Rec. (\%)} & \textbf{F1 (\%)} & \textbf{FPR (\%)} & \textbf{Runtime (s)} \\
+\midrule
+\multirow{5}{*}{4 Qubits} & \multirow{5}{*}{PCA (Linear)}
+  & SVM (RBF) & 77.50 & \bfseries 99.11 & 55.50 & 71.15 & \bfseries 0.50 & 1.196 \\
+& & Random Forest & \bfseries 79.00 & 93.94 & \bfseries 62.00 & \bfseries 74.70 & 4.00 & 1.077 \\
+& & XGBoost & 78.00 & 93.75 & 60.00 & 73.17 & 4.00 & \bfseries 0.557 \\
+& & QSVC ($Z$-Map) & 75.50 & 96.36 & 53.00 & 68.39 & 2.00 & 5.920 \\
+& & QSVC ($ZZ$-Map) & 71.00 & 86.84 & 49.50 & 63.06 & 7.50 & 9.275 \\
+\midrule
+\multirow{5}{*}{4 Qubits} & \multirow{5}{*}{Mutual Info}
+  & SVM (RBF) & 80.75 & 94.24 & 65.50 & 77.29 & 4.00 & \bfseries 0.060 \\
+& & Random Forest & 80.75 & 96.24 & 64.00 & 76.88 & 2.50 & 0.464 \\
+& & XGBoost & \bfseries 81.75 & 93.79 & \bfseries 68.00 & \bfseries 78.84 & 4.50 & 0.380 \\
+& & QSVC ($Z$-Map) & 68.50 & 98.68 & 37.50 & 54.35 & \bfseries 0.50 & 5.673 \\
+& & QSVC ($ZZ$-Map) & 72.75 & \bfseries 98.92 & 46.00 & 62.80 & \bfseries 0.50 & 8.057 \\
+\midrule
+\multirow{5}{*}{8 Qubits} & \multirow{5}{*}{PCA (Linear)}
+  & SVM (RBF) & 77.25 & 91.60 & 60.00 & 72.51 & 5.50 & \bfseries 0.039 \\
+& & Random Forest & \bfseries 78.50 & 92.54 & \bfseries 62.00 & \bfseries 74.25 & 5.00 & 0.505 \\
+& & XGBoost & 77.50 & 89.86 & \bfseries 62.00 & 73.37 & 7.00 & 0.466 \\
+& & QSVC ($Z$-Map) & 74.25 & \bfseries 94.50 & 51.50 & 66.67 & \bfseries 3.00 & 9.444 \\
+& & QSVC ($ZZ$-Map) & 53.00 & 73.08 & 9.50 & 16.81 & 3.50 & 26.192 \\
+\midrule
+\multirow{5}{*}{8 Qubits} & \multirow{5}{*}{Mutual Info}
+  & SVM (RBF) & 79.50 & 94.03 & 63.00 & 75.45 & 4.00 & \bfseries 0.088 \\
+& & Random Forest & \bfseries 84.50 & 95.39 & \bfseries 72.50 & \bfseries 82.39 & 3.50 & 1.169 \\
+& & XGBoost & 83.50 & 95.27 & 70.50 & 81.03 & 3.50 & 0.578 \\
+& & QSVC ($Z$-Map) & 75.50 & \bfseries 98.11 & 52.00 & 67.97 & \bfseries 1.00 & 13.714 \\
+& & QSVC ($ZZ$-Map) & 73.50 & 94.34 & 50.00 & 65.36 & 3.00 & 20.395 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{results/fig1_f1_comparison.png}
+    \caption{F1-score comparison across $4$- and $8$-qubit feature budgets under (a) linear PCA and (b) non-linear Mutual Information compression. Hatched bars denote quantum kernel classifiers; bold labels indicate the best-performing model per qubit count.}
+    \label{fig1:f1}
+\end{figure*}
+
+Three clear empirical patterns emerge from Table~\ref{tab:ideal_benchmark} and Fig.~\ref{fig1:f1}:
+\begin{enumerate}
+    \item \textbf{Superiority of Non-Linear Feature Selection:} Replacing unsupervised PCA with supervised Mutual Information improves F1-scores across every classical baseline and stabilizes 8-qubit quantum kernels. Specifically, 8-feature Random Forest increases from $74.25\%$ F1 under PCA to $82.39\%$ F1 ($84.50\%$ accuracy) under MI, while 8-feature XGBoost rises from $73.37\%$ to $81.03\%$ F1.
+    \item \textbf{Entanglement-Induced Kernel Concentration at 8 Qubits:} Under 8-qubit PCA, the entangled \texttt{QSVC (ZZ-Map)} suffers a catastrophic collapse to $53.00\%$ accuracy, $9.50\%$ recall, and $16.81\%$ F1-score, whereas the unentangled \texttt{QSVC (Z-Map)} maintains $74.25\%$ accuracy and $66.67\%$ F1. This behavior aligns with exponential kernel concentration \cite{thanasilp2024exponential}: as qubit count and all-to-all $ZZ$ entanglement grow on diffuse PCA components, off-diagonal kernel entries concentrate toward a constant, rendering the decision boundary nearly trivial. Supervised MI feature selection mitigates this collapse, restoring 8-qubit \texttt{QSVC (ZZ-Map)} to $73.50\%$ accuracy and $65.36\%$ F1.
+    \item \textbf{Training and Inference Speed Gap:} Classical models execute in $0.039\,\text{s}$--$1.196\,\text{s}$, whereas ideal statevector QSVC requires $5.673\,\text{s}$--$26.192\,\text{s}$—a $10\times$ to $670\times$ computational overhead even prior to hardware shot sampling.
+\end{enumerate}
+
+\subsection{False-Alarm vs. Accuracy Pareto Trade-Off}
+While classical ensembles maximize F1-score, security deployments frequently enforce strict false-alarm ceilings ($\text{FPR} \le 1.0\%$). Fig.~\ref{fig2:pareto} maps the Accuracy--FPR Pareto frontier across all Mutual Information models.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{results/fig2_fpr_vs_accuracy.png}
+    \caption{Accuracy versus False Positive Rate (FPR) Pareto frontier under Mutual Information compression. Shaded region highlights the ultra-low false-alarm regime ($\text{FPR} \le 1.0\%$) occupied exclusively by QSVC configurations.}
+    \label{fig2:pareto}
+\end{figure}
+
+The Pareto frontier consists of four non-dominated operating points:
+\begin{itemize}
+    \item \textbf{Ultra-Low False-Alarm Niche ($\text{FPR} \le 1.0\%$):} Occupied exclusively by QSVC models. At 4 qubits, \texttt{QSVC (ZZ-Map)} achieves $72.75\%$ accuracy at $0.50\%$ FPR ($98.92\%$ precision), while at 8 qubits, \texttt{QSVC (Z-Map)} reaches $75.50\%$ accuracy at $1.00\%$ FPR ($98.11\%$ precision).
+    \item \textbf{High-Recall Regime ($\text{FPR} \in [2.5\%, 3.5\%]$):} Occupied by Random Forest, advancing from $80.75\%$ accuracy ($2.50\%$ FPR) at 4 features to $84.50\%$ accuracy ($3.50\%$ FPR) at 8 features.
+\end{itemize}
+Consequently, QSVC acts as a high-precision, conservative filter that rarely flags benign traffic as malicious, making it well suited as a first-stage high-confidence triage layer.
+
+\subsection{NISQ Noise Stress Test and Kernel Frobenius Drift}
+To evaluate viability on near-term quantum processors, Table~\ref{tab:noise_drift} and Fig.~\ref{fig3:noise} compare ideal statevector execution against 512-shot noisy density-matrix simulation for the 4-qubit entangled \texttt{QSVC (ZZ-Map)} on the 60-sample stress-test split.
+
+\begin{table}[t]
+\centering
+\caption{4-Qubit \texttt{QSVC (ZZ-Map)} NISQ Noise Resilience and Gram Matrix Drift ($S=512$ Shots, $N_{\text{sub}}=60$).}
+\label{tab:noise_drift}
+\begin{tabular}{@{}ll S[table-format=2.2] S[table-format=2.2] S[table-format=3.3] S[table-format=2.2] S[table-format=1.4]@{}}
+\toprule
+\textbf{Comp.} & \textbf{Backend} & \textbf{Acc.} & \textbf{F1} & \textbf{Time (s)} & \textbf{Rel. Drift} & \textbf{MAE} \\
+\midrule
+\multirow{2}{*}{PCA}
+  & Ideal & 65.00 & 48.78 & 1.091 & \multicolumn{1}{c}{---} & \multicolumn{1}{c}{---} \\
+& Noisy Aer & 65.00 & 48.78 & 784.915 & 17.60\% & 0.0263 \\
+\midrule
+\multirow{2}{*}{MI}
+  & Ideal & 70.00 & 57.14 & 1.551 & \multicolumn{1}{c}{---} & \multicolumn{1}{c}{---} \\
+& Noisy Aer & 70.00 & 57.14 & 684.685 & 18.49\% & 0.0634 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{results/fig3_nisq_noise_resilience.png}
+    \caption{4-qubit \texttt{QSVC (ZZ-Map)} under NISQ noise ($512$ shots): (a) invariance of Accuracy and F1-score ($0.00$ percentage-point drop) across both compression methods, and (b) logarithmic runtime penalty of density-matrix noise simulation.}
+    \label{fig3:noise}
+\end{figure*}
+
+Despite substantial perturbation in the underlying kernel entries—a Frobenius norm shift of $\Delta_F = 5.3670$ ($17.60\%$ relative drift, $\text{MAE} = 0.0263$) under PCA and $\Delta_F = 9.0527$ ($18.49\%$ relative drift, $\text{MAE} = 0.0634$) under Mutual Information—the support vector decision hyperplane absorbs the perturbation completely. Both Accuracy and F1-score experience a $0.00$ percentage-point drop ($65.00\%$ Acc. / $48.78\%$ F1 on PCA; $70.00\%$ Acc. / $57.14\%$ F1 on MI). Because maximum-margin support vector optimization depends primarily on the relative ordering of inner products near the separating margin, isotropic depolarization and finite-shot variance act similarly to implicit Tikhonov regularization. However, simulating this noisy density-matrix evolution incurs a $719\times$ slowdown on PCA ($784.915\,\text{s}$ vs. $1.091\,\text{s}$) and a $441\times$ slowdown on MI ($684.685\,\text{s}$ vs. $1.551\,\text{s}$).
+
+\section{Conclusion and Future Work}
+Our empirical evaluation demonstrates that on compressed NSL-KDD intrusion detection tasks, classical tree ensembles paired with Mutual Information feature selection remain superior in overall accuracy ($84.50\%$) and F1-score ($82.39\%$), whereas naive scaling of entangled $ZZ$-feature maps on PCA features triggers kernel concentration ($16.81\%$ F1 at 8 qubits). Nevertheless, QSVCs occupy a valuable Pareto-optimal niche in ultra-low false-alarm operation ($\text{FPR} \le 1.0\%$, precision $> 98\%$) and exhibit complete classification invariance ($0.00$ pp drop) under $17.60\%$--$18.49\%$ NISQ Gram matrix drift. Future work will explore hardware-efficient, bandwidth-tuned quantum kernels \cite{thanasilp2024exponential} and hybrid cascaded architectures that route high-precision QSVC alerts into classical ensemble verifiers.
+
+\begin{thebibliography}{00}
+\bibitem{sommer2010outside} R. Sommer and V. Paxson, ``Outside the closed world: On using machine learning for network intrusion detection,'' in \textit{Proc. IEEE Symp. Security and Privacy (SP)}, Oakland, CA, USA, 2010, pp. 305--316.
+\bibitem{tavallaee2009detailed} M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani, ``A detailed analysis of the KDD CUP 99 data set,'' in \textit{Proc. IEEE Symp. Computational Intelligence for Security and Defense Applications (CISDA)}, Ottawa, ON, Canada, 2009, pp. 1--6.
+\bibitem{havlivcek2019supervised} V. Havl{\'\i}{\v{c}}ek \textit{et al.}, ``Supervised learning with quantum-enhanced feature spaces,'' \textit{Nature}, vol. 567, no. 7747, pp. 209--212, Mar. 2019.
+\bibitem{schuld2019quantum} M. Schuld and N. Killoran, ``Quantum machine learning in feature Hilbert spaces,'' \textit{Phys. Rev. Lett.}, vol. 122, no. 4, p. 040504, Feb. 2019.
+\bibitem{thanasilp2024exponential} S. Thanasilp, S. Wang, M. Cerezo, and Z. Holmes, ``Exponential concentration in quantum kernel methods,'' \textit{Nat. Commun.}, vol. 15, no. 1, p. 5200, Jun. 2024.
+\end{thebibliography}
+
+\end{document}

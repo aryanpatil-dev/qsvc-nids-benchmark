@@ -1,0 +1,3 @@
+Compression,Frobenius_Diff,Relative_Frobenius_Drift_Pct,Mean_Entry_MAE
+PCA,5.367,17.6,0.0263
+Mutual_Info,9.0527,18.49,0.0634
