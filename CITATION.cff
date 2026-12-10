@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+title: "Classical Machine Learning vs. Quantum Kernel Classifiers for Network Intrusion Detection: Kernel Geometry, Threshold Calibration, and NISQ Noise Sensitivity"
+message: "If you use this benchmark or reference the associated study, please cite the Zenodo preprint below."
+type: software
+authors:
+  - family-names: "Patil"
+    given-names: "Aryan Sanjay"
+    affiliation: "Atharva College of Engineering, University of Mumbai"
+repository-code: "https://github.com/aryanpatil-dev/qsvc-nids-benchmark"
+url: "https://doi.org/10.5281/zenodo.25042001"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-10"
+keywords:
+  - "Quantum Support Vector Classifier"
+  - "Network Intrusion Detection"
+  - "NSL-KDD"
+  - "Quantum Feature Maps"
+  - "Kernel Concentration"
+  - "NISQ Noise"
+preferred-citation:
+  type: article
+  title: "Classical Machine Learning vs. Quantum Kernel Classifiers for Network Intrusion Detection: Kernel Geometry, Threshold Calibration, and NISQ Noise Sensitivity"
+  authors:
+    - family-names: "Patil"
+      given-names: "Aryan Sanjay"
+      affiliation: "Atharva College of Engineering, University of Mumbai"
+  doi: "10.5281/zenodo.25042001"
+  url: "https://doi.org/10.5281/zenodo.25042001"
+  publisher:
+    name: "Zenodo"
+  year: 2026
+  month: 12
