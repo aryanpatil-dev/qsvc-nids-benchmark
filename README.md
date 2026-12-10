@@ -1,3 +1,5 @@
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25042001.svg)](https://doi.org/10.5281/zenodo.25042001)
+
 # Classical ML vs. Quantum Kernel Classifiers for Network Intrusion Detection
 
 Code and result artifacts for the paper:
@@ -59,10 +61,14 @@ For a quick check, run a single seed with `python five_seed_benchmark.py --seeds
 ## Citation
 
 ```bibtex
-@misc{patil2026qsvcnids,
-  author = {Patil, Aryan Sanjay},
-  title  = {Classical Machine Learning vs. Quantum Kernel Classifiers for Network Intrusion Detection: Kernel Geometry, Threshold Calibration, and NISQ Noise Sensitivity},
-  year   = {2026},
-  note   = {Code: https://github.com/aryanpatil-dev/qsvc-nids-benchmark}
+@misc{patil_2026_25042001,
+  author       = {Patil, Aryan Sanjay},
+  title        = {{Classical Machine Learning vs. Quantum Kernel Classifiers for Network Intrusion Detection: Kernel Geometry, Threshold Calibration, and NISQ Noise Sensitivity}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {1.0.0},
+  doi          = {10.5281/zenodo.25042001},
+  url          = {https://doi.org/10.5281/zenodo.25042001}
 }
 ```
