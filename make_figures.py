@@ -147,55 +147,31 @@ def fig2_concentration(kdf):
     save(fig, "fig2_kernel_concentration")
 
 
-def z_kernel_matrix(X1, X2, reps=2):
-    H = np.array([[1, 1], [1, -1]], dtype=np.complex128) / np.sqrt(2)
-    def st(X):
-        s = np.zeros((X.shape[0], X.shape[1], 2), dtype=np.complex128)
-        s[:, :, 0] = 1.0
-        ph = np.exp(1j * 2.0 * X)
-        for _ in range(reps):
-            s = np.einsum("ab,ndb->nda", H, s)
-            s[:, :, 1] *= ph
-        return s
-    S1, S2 = st(X1), st(X2)
-    return np.abs(np.prod(np.einsum("iqb,jqb->ijq", S1.conj(), S2), axis=-1)) ** 2
-
-
-def zz_kernel_matrix(X1, X2, reps=2):
-    def st(X):
-        N, d = X.shape
-        dim = 1 << d
-        bits = ((np.arange(dim)[:, None]) >> np.arange(d)[None, :]) & 1
-        pairs = [(i, i + 1) for i in range(d - 1)]
-        pair_xor = np.stack([bits[:, i] ^ bits[:, j] for i, j in pairs], axis=1)
-        phase_1q = 2.0 * (X @ bits.T)
-        pmx = np.pi - X
-        phase_2q = np.stack([2.0 * pmx[:, i] * pmx[:, j] for i, j in pairs], axis=1) @ pair_xor.T
-        diag = np.exp(1j * (phase_1q + phase_2q))
-        psi = np.zeros((N, dim), dtype=np.complex128)
-        psi[:, 0] = 1.0
-        for _ in range(reps):
-            psi = psi.reshape((N,) + (2,) * d)
-            for ax in range(1, d + 1):
-                psi = np.moveaxis(psi, ax, -1)
-                a, b = psi[..., 0] + psi[..., 1], psi[..., 0] - psi[..., 1]
-                psi = np.stack([a, b], axis=-1) / np.sqrt(2.0)
-                psi = np.moveaxis(psi, -1, ax)
-            psi = psi.reshape((N, dim)) * diag
-        return psi
-    S1, S2 = st(X1), st(X2)
-    return np.abs(S1.conj() @ S2.T) ** 2
+def roc_scores_seed42(k=4, method="Mutual_Info", seed=42):
+    """Rebuild the seed-42 split with the exact five_seed_benchmark.py pipeline."""
+    from qiskit.circuit.library import z_feature_map, zz_feature_map
+    from five_seed_benchmark import (load_raw, stratified_sample, encode, compress,
+                                     fidelity_kernels, N_TRAIN_PER_CLASS, N_TEST_PER_CLASS)
+    train_df, test_df = load_raw()
+    tr = stratified_sample(train_df, N_TRAIN_PER_CLASS, seed)
+    te = stratified_sample(test_df, N_TEST_PER_CLASS, seed)
+    y_tr, y_te = tr["target"].to_numpy(), te["target"].to_numpy()
+    E_tr, E_te = encode(tr, te)
+    X_tr, X_te = compress(E_tr, E_te, y_tr, k, method, seed)
+    scores = {
+        "Random Forest": RandomForestClassifier(n_estimators=100, random_state=seed)
+            .fit(X_tr, y_tr).predict_proba(X_te)[:, 1],
+        "SVM (RBF)": SVC(kernel="rbf", C=1.0, random_state=seed).fit(X_tr, y_tr).decision_function(X_te),
+    }
+    for name, fmap in [("QSVC (ZZ-Map)", zz_feature_map(k, reps=2, entanglement="linear")),
+                       ("QSVC (Z-Map)", z_feature_map(k, reps=2))]:
+        K_tr, K_te = fidelity_kernels(fmap, X_tr, X_te)
+        scores[name] = SVC(kernel="precomputed", C=1.0).fit(K_tr, y_tr).decision_function(K_te)
+    return y_te, scores
 
 
 def fig3_roc_pareto(ideal):
-    d8 = np.load(DATA / "nslkdd_8q.npz")
-    X_tr, X_te, y_tr, y_te = d8["X_tr_mi"], d8["X_te_mi"], d8["y_train"], d8["y_test"]
-    svm8 = SVC(kernel="rbf", C=1.0, gamma="scale", random_state=42).fit(X_tr, y_tr)
-    rf8 = RandomForestClassifier(n_estimators=100, random_state=42).fit(X_tr, y_tr)
-    Kz_tr, Kz_te = z_kernel_matrix(X_tr, X_tr), z_kernel_matrix(X_te, X_tr)
-    qz8 = SVC(kernel="precomputed", C=1.0).fit(Kz_tr, y_tr)
-    Kzz_tr, Kzz_te = zz_kernel_matrix(X_tr, X_tr), zz_kernel_matrix(X_te, X_tr)
-    qzz8 = SVC(kernel="precomputed", C=1.0).fit(Kzz_tr, y_tr)
+    y_te, roc_scores = roc_scores_seed42()
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(DOUBLE_COL, 3.0), layout="constrained")
     mi_df = ideal[ideal["Compression"] == "Mutual_Info"].copy()
@@ -218,8 +194,7 @@ def fig3_roc_pareto(ideal):
                     color=COLOR[r["ShortModel"]], edgecolor=EDGE, lw=0.5, zorder=3)
 
     annots = {
-        ("QSVC (ZZ-Map)", 4): (36, -12),
-        ("QSVC (Z-Map)", 8): (-4, 15),
+        ("QSVC (ZZ-Map)", 4): (8, -17),
         ("Random Forest", 4): (-14, 11),
         ("Random Forest", 8): (-16, 10),
     }
@@ -249,12 +224,8 @@ def fig3_roc_pareto(ideal):
     ax1.legend(handles=leg_handles, loc="lower right", ncol=2, fontsize=5.5,
                handletextpad=0.3, columnspacing=0.6, labelspacing=0.25)
 
-    roc_models = [
-        ("Random Forest", rf8.predict_proba(X_te)[:, 1], "-"),
-        ("SVM (RBF)", svm8.decision_function(X_te), "-"),
-        ("QSVC (ZZ-Map)", qzz8.decision_function(Kzz_te), "--"),
-        ("QSVC (Z-Map)", qz8.decision_function(Kz_te), "--"),
-    ]
+    roc_models = [(m, roc_scores[m], "--" if m.startswith("QSVC") else "-")
+                  for m in ["Random Forest", "SVM (RBF)", "QSVC (ZZ-Map)", "QSVC (Z-Map)"]]
     ax2.axvline(1.0, color="#5A3E85", ls=":", lw=0.9)
     ax2.text(1.25, 18, "FPR = 1% cutoff", fontsize=6.3, color="#5A3E85", style="italic")
     for name, scores, ls in roc_models:
@@ -266,7 +237,7 @@ def fig3_roc_pareto(ideal):
     ax2.set_ylim(0, 100)
     ax2.set_xlabel("False positive rate (%)")
     ax2.set_ylabel("Attack recall / TPR (%)")
-    ax2.set_title("(b) Threshold-swept ROC (8Q MI, low-FPR zoom)")
+    ax2.set_title("(b) Threshold-swept ROC (4Q MI, low-FPR zoom)")
     ax2.grid(True)
     ax2.legend(loc="lower right", fontsize=6.1)
     save(fig, "fig3_roc_and_pareto")
@@ -332,9 +303,11 @@ def fig4_noise(noise):
 
 
 def main():
+    short = {k: v[0] for k, v in MODELS.items()}
+    raw = pd.read_csv(RESULTS / "five_seed_raw.csv")
+    ideal = raw[raw["Seed"] == 42].copy()                 # primary split = seed 42
+    ideal["ShortModel"] = ideal["Model"].map(short)
     df = pd.read_csv(RESULTS / "experiment_metrics.csv")
-    df["ShortModel"] = df["Model"].map({k: v[0] for k, v in MODELS.items()})
-    ideal = df[df["Experiment"] == "Ideal_Benchmark"]
     noise = df[df["Experiment"] == "Noise_Stress_Test"]
     kdf = pd.read_csv(RESULTS / "five_seed_kernel_stats.csv")
 

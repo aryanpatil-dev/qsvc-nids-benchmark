@@ -68,15 +68,19 @@ X_test_enc = preprocessor.transform(X_test_raw)
 
 # 6. Generate 4-qubit and 8-qubit compressed datasets (PCA vs Mutual Information)
 for k in [4, 8]:
-    # Linear: PCA
+        # Linear: PCA
     pca = PCA(n_components=k, random_state=42)
-    X_tr_pca = MinMaxScaler((0, np.pi)).fit_transform(pca.fit_transform(X_train_enc))
-    X_te_pca = MinMaxScaler((0, np.pi)).fit_transform(pca.transform(X_test_enc))
+    Z_tr, Z_te = pca.fit_transform(X_train_enc), pca.transform(X_test_enc)
+    sc = MinMaxScaler((0, np.pi)).fit(Z_tr)                 # fit on TRAIN only
+    X_tr_pca = sc.transform(Z_tr)
+    X_te_pca = np.clip(sc.transform(Z_te), 0, np.pi)         # same scaler, clipped
 
     # Non-Linear: Mutual Information Selection
     mi = SelectKBest(score_func=lambda X, y: mutual_info_classif(X, y, random_state=42), k=k)
-    X_tr_mi = mi.fit_transform(X_train_enc, y_train)
-    X_te_mi = mi.transform(X_test_enc)
+    Z_tr, Z_te = mi.fit_transform(X_train_enc, y_train), mi.transform(X_test_enc)
+    sc = MinMaxScaler((0, np.pi)).fit(Z_tr)
+    X_tr_mi = sc.transform(Z_tr)
+    X_te_mi = np.clip(sc.transform(Z_te), 0, np.pi)
 
     np.savez(
         f"data/nslkdd_{k}q.npz",

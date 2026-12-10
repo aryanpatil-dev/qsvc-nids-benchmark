@@ -128,7 +128,7 @@ tr_idx = np.concatenate([np.where(data4["y_train"] == 0)[0][:50], np.where(data4
 te_idx = np.concatenate([np.where(data4["y_test"] == 0)[0][:30], np.where(data4["y_test"] == 1)[0][:30]])
 
 noise_model = build_nisq_noise_model()
-noisy_backend = AerSimulator(noise_model=noise_model)
+noisy_backend = AerSimulator(method="density_matrix", noise_model=noise_model)
 noisy_sampler = AerSampler.from_backend(noisy_backend, default_shots=512)
 noisy_fidelity = ComputeUncompute(sampler=noisy_sampler)
 
