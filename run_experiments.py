@@ -23,6 +23,7 @@ from qiskit_machine_learning.algorithms import QSVC
 warnings.filterwarnings("ignore")
 os.makedirs("results", exist_ok=True)
 
+
 def evaluate_predictions(y_true, y_pred):
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
     fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
@@ -34,10 +35,11 @@ def evaluate_predictions(y_true, y_pred):
         "FPR": round(fpr * 100, 2),
     }
 
+
 def compute_exact_quantum_kernels(feature_map, X_train, X_test):
     """Computes exact statevector fidelity kernels |<psi(x)|psi(y)>|^2 in O(N) circuit evaluations."""
     params = list(feature_map.parameters)
-    
+
     def get_states(X):
         states = np.empty((len(X), 2 ** feature_map.num_qubits), dtype=np.complex128)
         for i, row in enumerate(X):
@@ -51,6 +53,7 @@ def compute_exact_quantum_kernels(feature_map, X_train, X_test):
     K_test = np.abs(S_te @ S_tr.conj().T) ** 2
     return K_train, K_test
 
+
 def build_nisq_noise_model():
     noise_model = NoiseModel()
     err_1q = depolarizing_error(0.001, 1)
@@ -61,63 +64,64 @@ def build_nisq_noise_model():
     noise_model.add_all_qubit_readout_error(ro_err)
     return noise_model
 
+
 records = []
 
 # =====================================================================
-# PART A: Ideal Statevector Benchmark (4Q & 8Q | PCA vs Mutual Info)
+# PART A: Ideal Statevector Benchmark (Superseded by five_seed_benchmark.py)
 # =====================================================================
-for n_qubits in [4, 8]:
-    data = np.load(f"data/nslkdd_{n_qubits}q.npz")
-    y_train, y_test = data["y_train"], data["y_test"]
-
-    for feat_method, X_tr, X_te in [
-        ("PCA", data["X_tr_pca"], data["X_te_pca"]),
-        ("Mutual_Info", data["X_tr_mi"], data["X_te_mi"]),
-    ]:
-        print(f"\n=== Running {n_qubits} Qubits | Feature Compression: {feat_method} ===")
-
-        # 1. Classical Baselines
-        classical_models = {
-            "Classical_SVM_RBF": SVC(kernel="rbf", C=1.0, random_state=42),
-            "Random_Forest": RandomForestClassifier(n_estimators=100, random_state=42),
-            "XGBoost": XGBClassifier(n_estimators=100, eval_metric="logloss", random_state=42),
-        }
-
-        for name, clf in classical_models.items():
-            t0 = time.perf_counter()
-            clf.fit(X_tr, y_train)
-            preds = clf.predict(X_te)
-            elapsed = round(time.perf_counter() - t0, 3)
-
-            metrics = evaluate_predictions(y_test, preds)
-            records.append({
-                "Experiment": "Ideal_Benchmark", "Qubits": n_qubits,
-                "Compression": feat_method, "Model": name,
-                "Backend": "Classical_CPU", **metrics, "Runtime_sec": elapsed,
-            })
-            print(f"  {name:28s} -> Acc: {metrics['Accuracy']:5.2f}% | F1: {metrics['F1_Score']:5.2f}% | FPR: {metrics['FPR']:5.2f}% | {elapsed}s")
-
-        # 2. Quantum Models: Unentangled (ZFeatureMap) vs Entangled (ZZFeatureMap)
-        q_maps = {
-            "QSVC_ZFeatureMap_Unentangled": z_feature_map(feature_dimension=n_qubits, reps=2),
-            "QSVC_ZZFeatureMap_Entangled": zz_feature_map(feature_dimension=n_qubits, reps=2, entanglement="linear"),
-        }
-
-        for qname, fmap in q_maps.items():
-            t0 = time.perf_counter()
-            K_tr, K_te = compute_exact_quantum_kernels(fmap, X_tr, X_te)
-            qsvc = SVC(kernel="precomputed", C=1.0)
-            qsvc.fit(K_tr, y_train)
-            preds = qsvc.predict(K_te)
-            elapsed = round(time.perf_counter() - t0, 3)
-
-            metrics = evaluate_predictions(y_test, preds)
-            records.append({
-                "Experiment": "Ideal_Benchmark", "Qubits": n_qubits,
-                "Compression": feat_method, "Model": qname,
-                "Backend": "Ideal_Statevector", **metrics, "Runtime_sec": elapsed,
-            })
-            print(f"  {qname:28s} -> Acc: {metrics['Accuracy']:5.2f}% | F1: {metrics['F1_Score']:5.2f}% | FPR: {metrics['FPR']:5.2f}% | {elapsed}s")
+# for n_qubits in [4, 8]:
+#     data = np.load(f"data/nslkdd_{n_qubits}q.npz")
+#     y_train, y_test = data["y_train"], data["y_test"]
+#
+#     for feat_method, X_tr, X_te in [
+#         ("PCA", data["X_tr_pca"], data["X_te_pca"]),
+#         ("Mutual_Info", data["X_tr_mi"], data["X_te_mi"]),
+#     ]:
+#         print(f"\n=== Running {n_qubits} Qubits | Feature Compression: {feat_method} ===")
+#
+#         # 1. Classical Baselines
+#         classical_models = {
+#             "Classical_SVM_RBF": SVC(kernel="rbf", C=1.0, random_state=42),
+#             "Random_Forest": RandomForestClassifier(n_estimators=100, random_state=42),
+#             "XGBoost": XGBClassifier(n_estimators=100, eval_metric="logloss", random_state=42),
+#         }
+#
+#         for name, clf in classical_models.items():
+#             t0 = time.perf_counter()
+#             clf.fit(X_tr, y_train)
+#             preds = clf.predict(X_te)
+#             elapsed = round(time.perf_counter() - t0, 3)
+#
+#             metrics = evaluate_predictions(y_test, preds)
+#             records.append({
+#                 "Experiment": "Ideal_Benchmark", "Qubits": n_qubits,
+#                 "Compression": feat_method, "Model": name,
+#                 "Backend": "Classical_CPU", **metrics, "Runtime_sec": elapsed,
+#             })
+#             print(f"  {name:28s} -> Acc: {metrics['Accuracy']:5.2f}% | F1: {metrics['F1_Score']:5.2f}% | FPR: {metrics['FPR']:5.2f}% | {elapsed}s")
+#
+#         # 2. Quantum Models: Unentangled (ZFeatureMap) vs Entangled (ZZFeatureMap)
+#         q_maps = {
+#             "QSVC_ZFeatureMap_Unentangled": z_feature_map(feature_dimension=n_qubits, reps=2),
+#             "QSVC_ZZFeatureMap_Entangled": zz_feature_map(feature_dimension=n_qubits, reps=2, entanglement="linear"),
+#         }
+#
+#         for qname, fmap in q_maps.items():
+#             t0 = time.perf_counter()
+#             K_tr, K_te = compute_exact_quantum_kernels(fmap, X_tr, X_te)
+#             qsvc = SVC(kernel="precomputed", C=1.0)
+#             qsvc.fit(K_tr, y_train)
+#             preds = qsvc.predict(K_te)
+#             elapsed = round(time.perf_counter() - t0, 3)
+#
+#             metrics = evaluate_predictions(y_test, preds)
+#             records.append({
+#                 "Experiment": "Ideal_Benchmark", "Qubits": n_qubits,
+#                 "Compression": feat_method, "Model": qname,
+#                 "Backend": "Ideal_Statevector", **metrics, "Runtime_sec": elapsed,
+#             })
+#             print(f"  {qname:28s} -> Acc: {metrics['Accuracy']:5.2f}% | F1: {metrics['F1_Score']:5.2f}% | FPR: {metrics['FPR']:5.2f}% | {elapsed}s")
 
 # =====================================================================
 # PART B: NISQ Noisy Hardware Stress-Test (4 Qubits, 100 Train / 60 Test)
