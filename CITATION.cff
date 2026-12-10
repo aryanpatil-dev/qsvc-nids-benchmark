@@ -6,6 +6,7 @@ authors:
   - family-names: "Patil"
     given-names: "Aryan Sanjay"
     affiliation: "Atharva College of Engineering, University of Mumbai"
+    orcid: "https://orcid.org/0009-0004-7628-2953"
 repository-code: "https://github.com/aryanpatil-dev/qsvc-nids-benchmark"
 url: "https://doi.org/10.5281/zenodo.25042001"
 license: MIT
@@ -25,6 +26,7 @@ preferred-citation:
     - family-names: "Patil"
       given-names: "Aryan Sanjay"
       affiliation: "Atharva College of Engineering, University of Mumbai"
+      orcid: "https://orcid.org/0009-0004-7628-2953"
   doi: "10.5281/zenodo.25042001"
   url: "https://doi.org/10.5281/zenodo.25042001"
   publisher:
